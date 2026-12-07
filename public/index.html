@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoPrompt — Autocomplete for Expertise</title>
+  <meta name="description" content="You know what you want. Know how to ask for it. Describe it in plain English and get the terms experts use." />
+  <script>
+    // Apply the saved theme before first paint to avoid a light/dark flash.
+    try {
+      const t = localStorage.getItem("autoprompt-theme") ||
+        (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.dataset.theme = t;
+    } catch {}
+  </script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="app-shell">
+    <header class="site-header">
+      <div class="container header-inner">
+        <button id="brand-home-btn" type="button" class="brand-btn" aria-label="AutoPrompt home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+              <path d="M3 4.25H9.5M3 8H13M3 11.75H7.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              <path d="M11.2 10.2L13.2 12.2L11.2 14.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="brand-text">
+            <span class="brand-name">AutoPrompt</span>
+            <span class="brand-tagline">Autocomplete for expertise</span>
+          </span>
+        </button>
+
+        <nav aria-label="Primary views" class="segmented" id="primary-nav">
+          <span class="segmented-indicator" aria-hidden="true"></span>
+          <button id="nav-workbench" data-view="workbench" type="button" class="seg-btn is-active" aria-current="page">Workbench</button>
+          <button id="nav-lexicon" data-view="lexicon" type="button" class="seg-btn">
+            Lexicon <span id="lexicon-count-badge" class="seg-count">481</span>
+          </button>
+        </nav>
+
+        <div class="header-actions">
+          <div id="jev-status-pill" class="status-pill" title="Live TypeSafe Jev API status">
+            <span id="jev-status-dot" class="status-dot"></span>
+            <span id="jev-status-text">Connecting…</span>
+          </div>
+          <button id="theme-toggle-btn" type="button" class="icon-btn" aria-label="Toggle light and dark theme" title="Toggle theme">
+            <svg class="icon-sun" width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="10" cy="10" r="3.6" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M10 2.5V4.3M10 15.7V17.5M2.5 10H4.3M15.7 10H17.5M4.7 4.7L6 6M14 14L15.3 15.3M15.3 4.7L14 6M6 14L4.7 15.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            <svg class="icon-moon" width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M16.2 12.4A6.5 6.5 0 0 1 7.6 3.8a6.5 6.5 0 1 0 8.6 8.6Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="main-content">
+      <div class="container">
+
+        <!-- ============================== WORKBENCH ============================== -->
+        <section id="view-workbench" class="view-section workbench" aria-labelledby="wb-title">
+          <div class="hero-intro">
+            <h1 id="wb-title" class="hero-title">You know what you want.<br /><em>Know how to ask for it.</em></h1>
+            <p class="hero-subtitle">Describe it in plain English. Get the terms experts use.</p>
+          </div>
+
+          <div id="api-alert" class="alert-banner hidden" role="alert">
+            <span class="alert-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.4"/><path d="M8 4.75V8.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11" r="0.85" fill="currentColor"/></svg>
+            </span>
+            <div class="alert-copy">
+              <div id="api-alert-title" class="alert-title"></div>
+              <div id="api-alert-body" class="alert-body"></div>
+            </div>
+            <button id="retry-btn" type="button" class="btn btn-secondary">Retry</button>
+          </div>
+
+          <div class="composer-shell" id="composer-shell">
+            <label for="prompt-input" class="sr-only">Describe what you want</label>
+            <textarea
+              id="prompt-input"
+              rows="2"
+              spellcheck="true"
+              class="prompt-textarea"
+              placeholder="What do you want to build or fix?"
+            ></textarea>
+            <div class="composer-progress" aria-hidden="true"></div>
+            <div class="composer-bar">
+              <span id="match-telemetry" class="telemetry-text" aria-live="polite">Terms appear when you pause typing</span>
+              <button id="clear-prompt-btn" type="button" class="text-btn hidden">Clear</button>
+            </div>
+          </div>
+
+          <div id="results" class="results">
+            <div id="loading-state" class="result-list hidden" aria-busy="true">
+              <div class="result skeleton-result"><div class="skeleton skeleton-bar" style="width: 36%;"></div><div class="skeleton skeleton-bar" style="width: 88%;"></div></div>
+              <div class="result skeleton-result"><div class="skeleton skeleton-bar" style="width: 28%;"></div><div class="skeleton skeleton-bar" style="width: 76%;"></div></div>
+              <div class="result skeleton-result"><div class="skeleton skeleton-bar" style="width: 42%;"></div><div class="skeleton skeleton-bar" style="width: 82%;"></div></div>
+            </div>
+
+            <div id="results-block" class="hidden">
+              <div class="section-head">
+                <h2 id="results-title" class="eyebrow">Terms</h2>
+                <button id="copy-all-btn" type="button" class="text-btn">
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <rect x="5" y="5" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.35"/>
+                    <path d="M3 10.5V3.5C3 2.95 3.45 2.5 4 2.5H11" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+                  </svg>
+                  <span>Copy all</span>
+                </button>
+              </div>
+              <ol id="term-list" class="result-list"></ol>
+            </div>
+
+            <div id="empty-state" class="empty-state">
+              <p id="empty-title" class="empty-title">Start typing</p>
+              <p id="empty-desc" class="empty-desc">Relevant terms show up here, ranked by confidence.</p>
+              <div id="example-wrap" class="example-wrap">
+                <span class="examples-label">Or try an example</span>
+                <div id="example-pills" class="example-pills"></div>
+              </div>
+            </div>
+          </div>
+
+          <details class="pipeline-details">
+            <summary>
+              <span>How it works</span>
+              <span id="pipeline-badge" class="accordion-sub">Speculative fan-out</span>
+              <svg class="accordion-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M4.5 6.5L8 10L11.5 6.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </summary>
+            <div class="accordion-body">
+              <p class="pipeline-intro">
+                Each prompt goes to <span class="mono">POST /v1/systemone</span> with one parallel <span class="mono">Noul</span> judgment per concept. No keyword matching. No prompt rewriting.
+              </p>
+              <ol id="pipeline-steps" class="pipeline-steps"></ol>
+              <pre id="jev-json-preview" class="json-box">// Waiting for live Jev response</pre>
+              <div class="threshold-row">
+                <label for="threshold-slider">Confidence cutoff</label>
+                <input id="threshold-slider" type="range" min="0.30" max="0.85" step="0.05" value="0.50" />
+                <output id="threshold-val" class="mono" for="threshold-slider">50%</output>
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <!-- ============================== LEXICON ============================== -->
+        <section id="view-lexicon" class="view-section hidden" aria-labelledby="lex-title">
+          <div class="page-header">
+            <div>
+              <p class="kicker">Reference</p>
+              <h1 id="lex-title" class="page-title">Technical lexicon</h1>
+              <p class="hero-subtitle">Every term Jev checks against your prompt.</p>
+            </div>
+            <div class="search-box">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.4"/>
+                <path d="M10.5 10.5L13.5 13.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+              </svg>
+              <label for="lexicon-search" class="sr-only">Filter lexicon</label>
+              <input id="lexicon-search" type="search" class="search-input" placeholder="Filter by term or meaning" autocomplete="off" />
+            </div>
+          </div>
+
+          <div id="lexicon-domains" class="filter-strip" role="toolbar" aria-label="Filter by domain"></div>
+          <p id="lexicon-result-count" class="result-count" aria-live="polite"></p>
+          <div id="lexicon-grid" class="lexicon-grid"></div>
+        </section>
+
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>AutoPrompt v0.2 · Terms only. Your prompt stays yours.</span>
+        <span class="mono"><span id="footer-count">481</span> concepts · Speculative Noul fan-out</span>
+      </div>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite">
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M3.5 8.5L6.5 11.5L12.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span id="toast-text">Copied</span>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

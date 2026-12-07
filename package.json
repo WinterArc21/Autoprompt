@@ -1,0 +1,13 @@
+{
+  "name": "autoprompt",
+  "version": "0.2.0",
+  "description": "Autocomplete for expertise — Jev-powered technical vocabulary suggestions without prompt rewriting.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
