@@ -89,11 +89,16 @@
               spellcheck="true"
               class="prompt-textarea"
               placeholder="What do you want to build or fix?"
+              maxlength="500"
             ></textarea>
             <div class="composer-progress" aria-hidden="true"></div>
             <div class="composer-bar">
-              <span id="match-telemetry" class="telemetry-text" aria-live="polite">Terms appear when you pause typing</span>
-              <button id="clear-prompt-btn" type="button" class="text-btn hidden">Clear</button>
+              <span id="match-telemetry" class="telemetry-text" aria-live="polite">Press Enter to search</span>
+              <div class="composer-bar-right">
+                <span id="char-count" class="char-count hidden" aria-live="polite"></span>
+                <button id="clear-prompt-btn" type="button" class="text-btn hidden">Clear</button>
+                <button id="search-btn" type="button" class="btn btn-primary" disabled>Search</button>
+              </div>
             </div>
           </div>
 

@@ -11,12 +11,13 @@ const state = {
   loading: false,
   error: null,
   lastResponse: null,
+  rawResults: [],
   lexiconDomain: "All",
   lexiconQuery: ""
 };
 
 let workbenchAbort = null;
-let workbenchTimer = null;
+const MAX_PROMPT_CHARS = 500;
 let toastTimer = null;
 
 const $ = (id) => document.getElementById(id);
@@ -128,6 +129,12 @@ function renderStatusPill() {
   }
 }
 
+// The server returns every match above 20%. The cutoff slider filters them here.
+function applyThreshold() {
+  if (!state.lastResponse) return;
+  state.lastResponse.results = state.rawResults.filter((r) => r.score >= state.threshold).slice(0, 10);
+}
+
 async function queryWorkbenchJev() {
   const trimmed = state.prompt.trim();
 
@@ -155,7 +162,7 @@ async function queryWorkbenchJev() {
     const res = await fetch("/api/suggest", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: trimmed, threshold: state.threshold, limit: 10 }),
+      body: JSON.stringify({ prompt: trimmed, threshold: 0.2, limit: 12 }),
       signal: controller.signal
     });
 
@@ -168,7 +175,9 @@ async function queryWorkbenchJev() {
 
     if (controller.signal.aborted) return;
 
+    state.rawResults = data.results;
     state.lastResponse = data;
+    applyThreshold();
     state.model = data.model || state.model;
     state.configured = true;
     state.error = null;
@@ -207,15 +216,15 @@ function renderWorkbench() {
     const title = $("empty-title");
     const desc = $("empty-desc");
     if (state.error) {
-      title.textContent = "Can't reach Jev";
+      title.textContent = state.error.code === "RATE_LIMITED" ? "Take a short break" : "Can't reach Jev";
       desc.textContent = state.error.code === "MISSING_API_KEY"
         ? "Set TYPESAFE_API_KEY on the server, then reload."
         : state.error.message;
-    } else if (state.prompt.trim().length >= 3) {
+    } else if (state.lastResponse) {
       title.textContent = "No terms matched";
       desc.textContent = `Nothing crossed ${Math.round(state.threshold * 100)}% confidence. Add more detail, or lower the cutoff under How it works.`;
     } else {
-      title.textContent = "Start typing";
+      title.textContent = "Describe it, then search";
       desc.textContent = "Relevant terms show up here, ranked by confidence.";
     }
   }
@@ -236,7 +245,10 @@ function renderAlert() {
   banner.classList.remove("hidden");
   banner.classList.toggle("is-error", state.error.code !== "MISSING_API_KEY");
 
-  if (state.error.code === "MISSING_API_KEY") {
+  if (state.error.code === "RATE_LIMITED") {
+    $("api-alert-title").textContent = "Too many searches";
+    $("api-alert-body").textContent = state.error.message;
+  } else if (state.error.code === "MISSING_API_KEY") {
     $("api-alert-title").textContent = "No Jev API key";
     $("api-alert-body").textContent = "Start the server with TYPESAFE_API_KEY set. All terms come from Jev.";
   } else {
@@ -246,20 +258,26 @@ function renderAlert() {
 }
 
 function renderComposerMeta() {
+  const len = state.prompt.length;
   $("clear-prompt-btn").classList.toggle("hidden", state.prompt.trim().length === 0);
+  $("search-btn").disabled = state.loading || state.prompt.trim().length < 3;
+  const count = $("char-count");
+  count.classList.toggle("hidden", len < MAX_PROMPT_CHARS - 100);
+  count.classList.toggle("is-full", len >= MAX_PROMPT_CHARS);
+  count.textContent = `${len} / ${MAX_PROMPT_CHARS}`;
 
   const tel = $("match-telemetry");
   if (state.loading) {
     tel.textContent = "Finding terms…";
   } else if (state.error) {
-    tel.textContent = state.error.code === "MISSING_API_KEY" ? "API key required" : "Request failed";
+    tel.textContent = { MISSING_API_KEY: "API key required", RATE_LIMITED: "Search limit reached", PROMPT_TOO_LONG: "Prompt too long" }[state.error.code] || "Request failed";
   } else if (state.prompt.trim().length < 3) {
-    tel.textContent = "Terms appear when you pause typing";
+    tel.textContent = "Press Enter to search";
   } else if (state.lastResponse) {
     const n = state.lastResponse.results.length;
     tel.textContent = `${n} ${n === 1 ? "term" : "terms"} · ${state.lastResponse.latencyMs}ms${state.lastResponse.cached ? " · cached" : ""}`;
   } else {
-    tel.textContent = "Terms appear when you pause typing";
+    tel.textContent = "Press Enter to search · Shift+Enter for a new line";
   }
 }
 
@@ -278,7 +296,6 @@ function renderExamplePills() {
         const input = $("prompt-input");
         input.value = ex.prompt;
         input.focus();
-        clearTimeout(workbenchTimer);
         queryWorkbenchJev();
       });
       container.appendChild(btn);
@@ -490,16 +507,24 @@ async function init() {
   const promptInput = $("prompt-input");
   promptInput.addEventListener("input", (e) => {
     state.prompt = e.target.value;
-    clearTimeout(workbenchTimer);
     renderComposerMeta();
-    workbenchTimer = setTimeout(queryWorkbenchJev, 360);
+  });
+
+  // Search only on Enter or the Search button: one search is one Jev call.
+  promptInput.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    if (!$("search-btn").disabled) queryWorkbenchJev();
+  });
+  $("search-btn").addEventListener("click", () => {
+    queryWorkbenchJev();
+    promptInput.focus();
   });
 
   $("clear-prompt-btn").addEventListener("click", () => {
     state.prompt = "";
     promptInput.value = "";
     promptInput.focus();
-    clearTimeout(workbenchTimer);
     queryWorkbenchJev();
   });
 
@@ -516,10 +541,8 @@ async function init() {
   $("threshold-slider").addEventListener("input", (e) => {
     state.threshold = Number(e.target.value);
     $("threshold-val").textContent = `${Math.round(state.threshold * 100)}%`;
-    if (state.prompt.trim().length >= 3) {
-      clearTimeout(workbenchTimer);
-      workbenchTimer = setTimeout(queryWorkbenchJev, 120);
-    }
+    applyThreshold();
+    renderWorkbench();
   });
 
   $("lexicon-search").addEventListener("input", (e) => {
@@ -529,7 +552,7 @@ async function init() {
 
   await fetchHealthAndLexicon();
 
-  // Start empty: the user types, and terms appear when they pause.
+  // Start empty: the user types, then searches.
   if (!state.configured) {
     state.error = { code: "MISSING_API_KEY", message: "Set TYPESAFE_API_KEY in the environment and reload." };
   }
